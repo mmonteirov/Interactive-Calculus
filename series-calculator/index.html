@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Visualizador de Séries · Interactive Calculus</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/mathjs@11.8.0/lib/browser/math.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+  <script src="../assets/js/calc-utils.js"></script>
+  <style>
+    .stat .value.verdict { font-size: 1.6rem; font-weight: 900; font-family: inherit; }
+    .stat.big .value { font-size: 1.35rem; }
+    .reason { font-size: 0.85rem; color: #475569; margin-top: 0.6rem; line-height: 1.5; }
+    .reason ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+    .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+    @media (max-width: 1200px) { .charts { grid-template-columns: 1fr; } }
+    .formula { font-family: var(--mono); font-size: 0.95rem; color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>∑ Visualizador de Séries</h1>
+      <p>Somas parciais, termo geral e testes de convergência para Σ aₙ</p>
+    </div>
+    <nav><a href="../index.html">← Início</a></nav>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="section-title">Série</div>
+        <div class="field">
+          <label for="input-serie">Termo geral aₙ (variável <code>n</code>)</label>
+          <input type="text" id="input-serie" value="1/n^2" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="input-inicio">n inicial</label>
+            <input type="number" id="input-inicio" value="1" step="1">
+          </div>
+          <div class="field">
+            <label for="input-termos">Nº de termos</label>
+            <input type="number" id="input-termos" value="2000" min="20" max="200000" step="100">
+          </div>
+        </div>
+        <button id="btn-calcular" class="btn block">Analisar série</button>
+        <p class="hint">Aceita <code>^</code>, <code>sqrt</code>, <code>factorial</code>, <code>sen</code>, <code>ln</code>, <code>pi</code>, <code>e</code>…</p>
+        <div id="msg-erro" class="alert" style="margin-top:.75rem"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Exemplos clássicos</div>
+        <div class="chips" id="exemplos"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Como a análise funciona</div>
+        <p class="hint" style="margin:0">
+          O computador só soma uma quantidade finita de termos, então o veredito é uma
+          <b>estimativa numérica</b> baseada nos testes vistos em Cálculo: termo geral
+          (aₙ → 0?), razão |aₙ₊₁/aₙ|, comparação com p-séries (decaimento ~ 1/nᵖ),
+          Leibniz (séries alternadas) e critério de Cauchy (as somas parciais estabilizam?).
+          Casos limítrofes como Σ 1/(n·ln n) podem ser classificados como inconclusivos.
+        </p>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="card">
+        <div class="stats">
+          <div class="stat big">
+            <div class="label">Comportamento</div>
+            <div class="value verdict" id="valor-comportamento">—</div>
+          </div>
+          <div class="stat big">
+            <div class="label">Soma parcial Sɴ</div>
+            <div class="value" id="valor-soma">—</div>
+            <div class="sub" id="valor-soma-sub"></div>
+          </div>
+          <div class="stat">
+            <div class="label">Último termo aɴ</div>
+            <div class="value" id="valor-termo">—</div>
+          </div>
+          <div class="stat">
+            <div class="label">Razão |aₙ₊₁ / aₙ|</div>
+            <div class="value" id="valor-razao">—</div>
+          </div>
+          <div class="stat">
+            <div class="label">Decaimento p (aₙ ~ 1/nᵖ)</div>
+            <div class="value" id="valor-p">—</div>
+          </div>
+        </div>
+        <div class="reason" id="justificativa"></div>
+      </div>
+
+      <div class="charts">
+        <div class="card">
+          <div class="section-title">Somas parciais Sₙ = a₁ + … + aₙ</div>
+          <div class="chart-box"><canvas id="grafico-somas"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="section-title">Termo geral aₙ</div>
+          <div class="chart-box"><canvas id="grafico-termos"></canvas></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-footer">Interactive Calculus · material de estudo de Cálculo</footer>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const EXEMPLOS = [
+      ['1/n^2', 'p-série, p = 2'],
+      ['1/n', 'série harmônica'],
+      ['(-1)^(n+1)/n', 'harmônica alternada'],
+      ['(1/2)^n', 'geométrica'],
+      ['1/factorial(n)', 'converge para e − 1'],
+      ['1/sqrt(n)', 'p-série, p = ½'],
+      ['n/(n+1)', 'aₙ ↛ 0'],
+      ['sen(n)/n^2', 'comparação'],
+      ['(-1)^n', 'oscilante'],
+      ['n^2/2^n', 'teste da razão'],
+      ['1/(n*(n+1))', 'telescópica']
+    ];
+
+    const $ = (id) => document.getElementById(id);
+    const inputSerie = $('input-serie');
+    const msgErro = $('msg-erro');
+    let graficoSomas = null, graficoTermos = null;
+
+    // ---------- Exemplos ----------
+    const chips = $('exemplos');
+    EXEMPLOS.forEach(([expr, dica]) => {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.textContent = expr;
+      b.title = dica;
+      b.onclick = () => { inputSerie.value = expr; analisar(); };
+      chips.appendChild(b);
+    });
+
+    inputSerie.addEventListener('keydown', (e) => { if (e.key === 'Enter') analisar(); });
+    $('btn-calcular').addEventListener('click', analisar);
+
+    // ---------- Cálculo ----------
+    function calcularTermos(expr, n0, N) {
+      const { fn } = Calc.compile(expr, ['n']);
+      const termos = new Float64Array(N);
+      const somas = new Float64Array(N);
+      let soma = 0;
+      for (let k = 0; k < N; k++) {
+        const n = n0 + k;
+        const a = fn({ n });
+        if (Number.isNaN(a)) {
+          throw new Error(`O termo para n = ${n} não é um número real. Verifique o domínio (ex.: divisão por zero, log de negativo).`);
+        }
+        if (!Number.isFinite(a) && Number.isFinite(fn({ n: n + 1 }))) {
+          throw new Error(`O termo para n = ${n} é infinito (divisão por zero?). Ajuste o n inicial para começar depois desse ponto.`);
+        }
+        termos[k] = a;
+        soma += a;
+        somas[k] = soma;
+      }
+      return { termos, somas };
+    }
+
+    const maxAbs = (arr, i0, i1) => {
+      let m = 0;
+      for (let i = Math.max(0, i0); i < i1; i++) { const v = Math.abs(arr[i]); if (v > m) m = v; }
+      return m;
+    };
+    const range = (arr, i0, i1) => {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = Math.max(0, i0); i < i1; i++) { if (arr[i] < lo) lo = arr[i]; if (arr[i] > hi) hi = arr[i]; }
+      return hi - lo;
+    };
+
+    /**
+     * Combina os testes de convergência estudados em Cálculo II.
+     * Retorna { status: 'conv' | 'div' | 'inc', motivos: [...], razao, p }
+     */
+    function classificar(termos, somas, n0) {
+      const N = termos.length;
+      const motivos = [];
+      const S = somas[N - 1];
+      const ultimo = Math.abs(termos[N - 1]);
+      const escala = Math.max(maxAbs(termos, 0, N), 1e-300);
+
+      if (!Number.isFinite(S) || termos.some(v => !Number.isFinite(v))) {
+        return { status: 'div', motivos: ['As somas parciais explodem para ±∞.'], razao: NaN, p: NaN };
+      }
+
+      // Cauda nula (termos desprezíveis ou exatamente zero) → converge
+      const caudaMax = maxAbs(termos, Math.floor(N * 0.9), N);
+      if (caudaMax <= escala * 1e-15) {
+        return { status: 'conv', motivos: ['Os termos finais são desprezíveis (≈ 0 em precisão de máquina): a soma já se estabilizou.'], razao: NaN, p: NaN };
+      }
+
+      // Razão média geométrica na cauda (ignora termos nulos)
+      let logSoma = 0, cont = 0;
+      for (let i = Math.floor(N * 0.8); i < N - 1; i++) {
+        const a = Math.abs(termos[i]), b = Math.abs(termos[i + 1]);
+        if (a > 0 && b > 0) { logSoma += Math.log(b / a); cont++; }
+      }
+      const razao = cont ? Math.exp(logSoma / cont) : NaN;
+
+      // Decaimento tipo p-série pelo envelope: max|a| em [N/4, N/2] vs [N/2, N]
+      const m1 = maxAbs(termos, Math.floor(N / 4), Math.floor(N / 2));
+      const m2 = maxAbs(termos, Math.floor(N / 2), N);
+      const nA = n0 + N / 4, nB = n0 + N / 2; // posições aproximadas dos máximos
+      const p = (m1 > 0 && m2 > 0) ? Math.log(m1 / m2) / Math.log(nB / nA) : Infinity;
+
+      // 1) Teste da razão
+      if (razao < 0.97) {
+        motivos.push(`Teste da razão: |aₙ₊₁/aₙ| → ${Calc.fmt(razao, 4)} < 1.`);
+        return { status: 'conv', motivos, razao, p };
+      }
+      if (razao > 1.03) {
+        motivos.push(`Teste da razão: |aₙ₊₁/aₙ| → ${Calc.fmt(razao, 4)} > 1, os termos crescem.`);
+        return { status: 'div', motivos, razao, p };
+      }
+
+      // 2) Teste do termo geral (divergência)
+      if (p < 0.25 && caudaMax > 1e-3) {
+        motivos.push(`Teste do termo geral: |aₙ| não tende a 0 (|a_N| ≈ ${Calc.fmt(caudaMax)}).`);
+        return { status: 'div', motivos, razao, p };
+      }
+
+      // 3) Leibniz: sinais alternados, |aₙ| decrescente → 0
+      let alterna = true, decresce = true;
+      for (let i = Math.floor(N / 2); i < N - 1; i++) {
+        if (termos[i] * termos[i + 1] >= 0) { alterna = false; break; }
+        if (Math.abs(termos[i + 1]) > Math.abs(termos[i]) * (1 + 1e-12)) decresce = false;
+      }
+      if (alterna && decresce && p > 0.05) {
+        motivos.push(`Critério de Leibniz: a série é alternada e |aₙ| decresce para 0 (erro ≤ |a_N₊₁| ≈ ${Calc.fmt(ultimo)}).`);
+        return { status: 'conv', motivos, razao, p };
+      }
+
+      // 4) Comparação com p-série
+      const temSinalFixo = termos.slice(Math.floor(N / 2)).every(v => v >= 0) || termos.slice(Math.floor(N / 2)).every(v => v <= 0);
+      if (p > 1.2) {
+        motivos.push(`Comparação com p-série: |aₙ| decai como 1/n^${Calc.fmt(p, 3)} com p > 1 (converge absolutamente).`);
+        return { status: 'conv', motivos, razao, p };
+      }
+
+      // 5) Critério de Cauchy: a oscilação das somas parciais diminui?
+      const r1 = range(somas, Math.floor(N / 4), Math.floor(N / 2));
+      const r2 = range(somas, Math.floor(N / 2), N);
+      const encolhe = r1 > 0 && r2 < 0.7 * r1;
+      if (!temSinalFixo && encolhe) {
+        motivos.push('Critério de Cauchy: a oscilação das somas parciais diminui à medida que n cresce (convergência condicional).');
+        return { status: 'conv', motivos, razao, p };
+      }
+
+      if (temSinalFixo && p <= 1.2 && r1 > 0 && r2 / r1 > 0.97) {
+        motivos.push(`Comparação com a série harmônica: aₙ decai como 1/n^${Calc.fmt(p, 3)} e cada "metade" final da soma acrescenta praticamente o mesmo valor (crescimento logarítmico), logo Sₙ → ∞.`);
+        return { status: 'div', motivos, razao, p };
+      }
+      if (temSinalFixo && p < 0.95) {
+        motivos.push(`Comparação com p-série: aₙ decai como 1/n^${Calc.fmt(p, 3)} com p ≤ 1, então a série diverge (como a harmônica).`);
+        return { status: 'div', motivos, razao, p };
+      }
+      if (!temSinalFixo && p < 0.95 && !encolhe) {
+        motivos.push('As somas parciais não se estabilizam.');
+        return { status: 'div', motivos, razao, p };
+      }
+
+      motivos.push(`Caso limítrofe: decaimento estimado p ≈ ${Calc.fmt(p, 3)} (muito próximo de 1). Os testes numéricos não decidem; tente o teste da integral ou aumente N.`);
+      return { status: 'inc', motivos, razao, p };
+    }
+
+    // ---------- Gráficos ----------
+    function amostrar(arr, n0, maxPts = 1500) {
+      // Reduz o número de pontos mantendo mínimos e máximos de cada bloco (preserva oscilações)
+      const N = arr.length;
+      if (N <= maxPts) return Array.from(arr, (y, i) => ({ x: n0 + i, y }));
+      const out = [];
+      const bloco = Math.ceil(N / (maxPts / 2));
+      for (let i = 0; i < N; i += bloco) {
+        let iMin = i, iMax = i;
+        for (let j = i; j < Math.min(N, i + bloco); j++) {
+          if (arr[j] < arr[iMin]) iMin = j;
+          if (arr[j] > arr[iMax]) iMax = j;
+        }
+        const [a, b] = iMin < iMax ? [iMin, iMax] : [iMax, iMin];
+        out.push({ x: n0 + a, y: arr[a] });
+        if (b !== a) out.push({ x: n0 + b, y: arr[b] });
+      }
+      return out;
+    }
+
+    function opcoesGrafico(tituloY) {
+      return {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 400 },
+        parsing: false,
+        interaction: { mode: 'nearest', axis: 'x', intersect: false },
+        plugins: {
+          legend: { display: true, labels: { boxWidth: 14, usePointStyle: true } },
+          tooltip: {
+            backgroundColor: 'rgba(15, 23, 42, 0.92)',
+            padding: 10, cornerRadius: 8, displayColors: false,
+            callbacks: {
+              title: (items) => `n = ${items[0].parsed.x}`,
+              label: (item) => `${item.dataset.label}: ${Calc.fmt(item.parsed.y, 6)}`
+            }
+          }
+        },
+        scales: {
+          x: { type: 'linear', grid: { display: false }, title: { display: true, text: 'n', font: { weight: 'bold' }, color: '#64748b' } },
+          y: { grid: { color: '#eef2f7' }, title: { display: true, text: tituloY, font: { weight: 'bold' }, color: '#64748b' } }
+        }
+      };
+    }
+
+    function desenhar(termos, somas, n0, status) {
+      const S = somas[somas.length - 1];
+      const corSoma = status === 'conv' ? '#4f46e5' : status === 'div' ? '#e11d48' : '#d97706';
+
+      graficoSomas && graficoSomas.destroy();
+      const dsSomas = [{
+        label: 'Sₙ',
+        data: amostrar(somas, n0),
+        borderColor: corSoma,
+        backgroundColor: corSoma + '18',
+        borderWidth: 2.5, pointRadius: 0, fill: 'origin', tension: 0
+      }];
+      if (status === 'conv') {
+        dsSomas.push({
+          label: `limite ≈ ${Calc.fmt(S, 6)}`,
+          data: [{ x: n0, y: S }, { x: n0 + somas.length - 1, y: S }],
+          borderColor: '#059669', borderDash: [6, 5], borderWidth: 1.5, pointRadius: 0, fill: false
+        });
+      }
+      graficoSomas = new Chart($('grafico-somas'), { type: 'line', data: { datasets: dsSomas }, options: opcoesGrafico('Sₙ') });
+
+      graficoTermos && graficoTermos.destroy();
+      const nMostrar = Math.min(termos.length, 120);
+      const pts = Array.from(termos.slice(0, nMostrar), (y, i) => ({ x: n0 + i, y }));
+      graficoTermos = new Chart($('grafico-termos'), {
+        type: 'scatter',
+        data: {
+          datasets: [{
+            label: `aₙ (primeiros ${nMostrar} termos)`,
+            data: pts,
+            showLine: true,
+            borderColor: '#94a3b8', borderWidth: 1,
+            pointBackgroundColor: pts.map(p => (p.y >= 0 ? '#4f46e5' : '#e11d48')),
+            pointBorderWidth: 0,
+            pointRadius: 3.5
+          }]
+        },
+        options: opcoesGrafico('aₙ')
+      });
+    }
+
+    // ---------- Orquestração ----------
+    function analisar() {
+      Calc.clearError(msgErro);
+      let n0, N;
+      try {
+        n0 = Math.round(Calc.evalNumber($('input-inicio').value, 'n inicial'));
+        N = Math.round(Calc.evalNumber($('input-termos').value, 'nº de termos'));
+        if (N < 20) throw new Error('Use pelo menos 20 termos.');
+        if (N > 200000) throw new Error('Use no máximo 200 000 termos.');
+        const { termos, somas } = calcularTermos(inputSerie.value, n0, N);
+        const r = classificar(termos, somas, n0);
+        const S = somas[N - 1];
+
+        const v = $('valor-comportamento');
+        const rotulo = { conv: ['Convergente', 'good'], div: ['Divergente', 'bad'], inc: ['Inconclusiva', 'warn'] }[r.status];
+        v.textContent = rotulo[0];
+        v.className = 'value verdict ' + rotulo[1];
+
+        $('valor-soma').textContent = Calc.fmt(S, 8);
+        $('valor-soma-sub').textContent = r.status === 'conv'
+          ? `estimativa da soma com N = ${N.toLocaleString('pt-BR')} termos`
+          : r.status === 'div' ? 'as somas parciais não se aproximam de um limite' : 'valor de Sₙ no último termo calculado';
+        $('valor-termo').textContent = Calc.fmt(termos[N - 1], 5);
+        $('valor-razao').textContent = Number.isFinite(r.razao) ? Calc.fmt(r.razao, 5) : '—';
+        $('valor-p').textContent = Number.isFinite(r.p) ? Calc.fmt(r.p, 3) : '∞ (decai mais rápido que qualquer 1/nᵖ)';
+
+        $('justificativa').innerHTML =
+          `<span class="formula">Σ (n = ${n0} … ${n0 + N - 1}) ${Calc.escapeHtml(Calc.normalizeExpr(inputSerie.value))}</span>` +
+          `<ul>${r.motivos.map(m => `<li>${m}</li>`).join('')}</ul>`;
+
+        desenhar(termos, somas, n0, r.status);
+      } catch (e) {
+        Calc.showError(msgErro, e.message);
+        ['valor-soma', 'valor-termo', 'valor-razao', 'valor-p'].forEach(id => { $(id).textContent = '—'; });
+        $('valor-comportamento').textContent = '—';
+        $('valor-comportamento').className = 'value verdict';
+        $('valor-soma-sub').textContent = '';
+        $('justificativa').innerHTML = '';
+      }
+    }
+
+    analisar();
+  })();
+  </script>
+</body>
+</html>

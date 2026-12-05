@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Funções Vetoriais · Interactive Calculus</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/mathjs@11.8.0/lib/browser/math.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="../assets/js/calc-utils.js"></script>
+  <script src="../assets/js/three-helpers.js"></script>
+  <style>
+    .player { display: flex; align-items: center; gap: 0.6rem; }
+    .player .btn { padding: 0.5rem 0.8rem; min-width: 44px; }
+    .tval { font-family: var(--mono); font-size: 0.85rem; min-width: 84px; text-align: right; color: var(--accent); font-weight: 700; }
+    .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.1rem 0.6rem; }
+    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 2px; }
+    .kv dt .swatch { vertical-align: -1px; }
+    .data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>➰ Funções Vetoriais r(t)</h1>
+      <p>Trajetória no espaço, velocidade, aceleração, triedro de Frenet, curvatura e torção</p>
+    </div>
+    <nav><a href="../index.html">← Início</a></nav>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="section-title">r(t) = (x(t), y(t), z(t))</div>
+        <div class="field">
+          <label for="input-x">x(t)</label>
+          <input id="input-x" type="text" value="3*cos(t)" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="input-y">y(t)</label>
+          <input id="input-y" type="text" value="3*sin(t)" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="input-z">z(t)</label>
+          <input id="input-z" type="text" value="0.5*t" spellcheck="false">
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="t-inicial">t inicial</label>
+            <input id="t-inicial" type="text" value="0" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="t-final">t final</label>
+            <input id="t-final" type="text" value="4*pi" spellcheck="false">
+          </div>
+        </div>
+        <button id="btn-atualizar" class="btn block">Visualizar trajetória</button>
+        <div id="status-erro" class="alert" style="margin-top:.75rem"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Curvas prontas</div>
+        <div class="chips" id="presets"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Movimento</div>
+        <div class="player">
+          <button id="btn-play" class="btn dark" title="Animar">▶</button>
+          <input id="slider-t" type="range" min="0" max="1000" value="350">
+          <span class="tval" id="t-atual">t = 0</span>
+        </div>
+        <div class="field" style="margin-top:.75rem">
+          <label for="escala-vetores">Escala dos vetores: <span id="escala-label">auto</span></label>
+          <input id="escala-vetores" type="range" min="-2" max="2" step="0.05" value="0">
+        </div>
+        <div class="toggles">
+          <label class="check"><input type="checkbox" id="chk-vel" checked> <span class="swatch" style="background:#10b981"></span>Velocidade</label>
+          <label class="check"><input type="checkbox" id="chk-ace" checked> <span class="swatch" style="background:#ef4444"></span>Aceleração</label>
+          <label class="check"><input type="checkbox" id="chk-tnb"> Triedro T, N, B</label>
+          <label class="check"><input type="checkbox" id="chk-osc" checked> <span class="swatch" style="background:#f59e0b"></span>Círc. osculador</label>
+          <label class="check"><input type="checkbox" id="chk-proj" checked> Sombra no plano xy</label>
+        </div>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="viewport" id="visualizador-3d">
+        <div class="tip">Arraste para girar · role para zoom · botão direito para mover</div>
+        <div class="overlay">
+          <span class="legend-item"><i style="background:linear-gradient(90deg,#440154,#21918c,#fde725)"></i>trajetória (cor = rapidez |v|)</span>
+          <span class="legend-item"><i style="background:#10b981"></i>v(t)</span>
+          <span class="legend-item"><i style="background:#ef4444"></i>a(t)</span>
+          <span class="legend-item"><i style="background:#f59e0b"></i>círculo osculador</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="data-grid">
+          <div>
+            <div class="section-title">Cinemática no instante t</div>
+            <dl class="kv" id="dados-cinematica"></dl>
+          </div>
+          <div>
+            <div class="section-title">Geometria da curva</div>
+            <dl class="kv" id="dados-geometria"></dl>
+          </div>
+          <div>
+            <div class="section-title">Derivadas simbólicas</div>
+            <dl class="kv" id="dados-derivadas" style="grid-template-columns:auto 1fr"></dl>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-footer">Interactive Calculus · material de estudo de Cálculo</footer>
+
+  <script>
+  window.addEventListener('load', function () {
+    'use strict';
+    const { toWorld } = Stage;
+    const V = THREE.Vector3;
+    const $ = (id) => document.getElementById(id);
+
+    const PRESETS = [
+      { nome: 'Hélice', x: '3*cos(t)', y: '3*sin(t)', z: '0.5*t', t0: '0', t1: '4*pi' },
+      { nome: 'Nó de trevo', x: 'sin(t) + 2*sin(2*t)', y: 'cos(t) - 2*cos(2*t)', z: '-sin(3*t)', t0: '0', t1: '2*pi' },
+      { nome: 'Espiral cônica', x: 't*cos(3*t)', y: 't*sin(3*t)', z: 't', t0: '0', t1: '2*pi' },
+      { nome: 'Cúbica torcida', x: 't', y: 't^2', z: 't^3', t0: '-1.5', t1: '1.5' },
+      { nome: 'Lissajous 3D', x: '3*sin(2*t)', y: '3*sin(3*t)', z: '2*cos(5*t)', t0: '0', t1: '2*pi' },
+      { nome: 'Elipse', x: '4*cos(t)', y: '2*sin(t)', z: '0', t0: '0', t1: '2*pi' },
+      { nome: 'Toroidal', x: '(3 + cos(8*t))*cos(t)', y: '(3 + cos(8*t))*sin(t)', z: 'sin(8*t)', t0: '0', t1: '2*pi' }
+    ];
+
+    // ---------- Cena ----------
+    const stage = Stage.createStage($('visualizador-3d'));
+    const { scene } = stage;
+    let axes = null, grid = null;
+    let objCurva = null, objSombra = null, objPonto = null, objVetores = null;
+
+    // ---------- Estado ----------
+    let modelo = null;      // funções compiladas e derivadas
+    let amostras = null;    // { ts, pts, speeds, maxSpeed, size }
+    let tocando = false;
+
+    // ---------- Presets ----------
+    PRESETS.forEach(p => {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.textContent = p.nome;
+      b.onclick = () => {
+        $('input-x').value = p.x; $('input-y').value = p.y; $('input-z').value = p.z;
+        $('t-inicial').value = p.t0; $('t-final').value = p.t1;
+        gerarCurva();
+      };
+      $('presets').appendChild(b);
+    });
+
+    // ---------- Modelo matemático ----------
+    function construirModelo() {
+      const comps = ['x', 'y', 'z'].map(c => Calc.compile($('input-' + c).value, ['t']));
+      const d1 = comps.map(c => Calc.derivative(c, 't'));
+      // Segunda e terceira derivadas: deriva a expressão já derivada quando possível
+      const deriv = (prev, base) => {
+        if (prev.symbolic) {
+          try { return Calc.derivative(Calc.compile(prev.text, ['t']), 't'); } catch (e) { /* cai no numérico */ }
+        }
+        return numDeriv(prev.fn);
+      };
+      const d2 = d1.map((d, i) => deriv(d, comps[i]));
+      const d3 = d2.map((d, i) => deriv(d, comps[i]));
+      const t0 = Calc.evalNumber($('t-inicial').value, 't inicial');
+      const t1 = Calc.evalNumber($('t-final').value, 't final');
+      if (!(t1 > t0)) throw new Error('O t final precisa ser maior que o t inicial.');
+      const vec = (fs, t) => fs.map(f => f.fn({ t }));
+      return {
+        t0, t1, d1, d2,
+        r: (t) => vec(comps, t),
+        v: (t) => vec(d1, t),
+        a: (t) => vec(d2, t),
+        j: (t) => vec(d3, t)
+      };
+    }
+
+    function numDeriv(fn) {
+      return {
+        symbolic: false, text: '(numérica)',
+        fn: (s) => { const h = 1e-4 * Math.max(1, Math.abs(s.t)); return (fn({ t: s.t + h }) - fn({ t: s.t - h })) / (2 * h); }
+      };
+    }
+
+    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const norm = (a) => Math.hypot(a[0], a[1], a[2]);
+    const scale = (a, k) => a.map(x => x * k);
+    const add = (a, b) => a.map((x, i) => x + b[i]);
+    const W = (p) => toWorld(p[0], p[1], p[2]);
+
+    // ---------- Curva ----------
+    class CurvaParametrica extends THREE.Curve {
+      constructor(r, t0, t1) { super(); this.r = r; this.t0 = t0; this.t1 = t1; }
+      getPoint(u, alvo = new V()) {
+        const p = this.r(this.t0 + u * (this.t1 - this.t0));
+        return alvo.copy(W(p));
+      }
+    }
+
+    function gerarCurva() {
+      Calc.clearError($('status-erro'));
+      try {
+        modelo = construirModelo();
+      } catch (e) {
+        Calc.showError($('status-erro'), e.message);
+        return;
+      }
+      const { t0, t1 } = modelo;
+      const SEG = 600;
+      const ts = [], pts = [], speeds = [], accels = [];
+      try {
+      for (let i = 0; i <= SEG; i++) {
+        const t = t0 + (i / SEG) * (t1 - t0);
+        const p = modelo.r(t);
+        if (!p.every(Number.isFinite)) {
+          Calc.showError($('status-erro'), `r(t) não está definida em t = ${Calc.fmt(t)}. Ajuste o intervalo.`);
+          return;
+        }
+        ts.push(t); pts.push(p); speeds.push(norm(modelo.v(t))); accels.push(norm(modelo.a(t)));
+      }
+      } catch (e) {
+        Calc.showError($('status-erro'), 'Erro ao avaliar r(t): ' + e.message);
+        return;
+      }
+      const box = new THREE.Box3().setFromPoints(pts.map(W));
+      box.expandByPoint(new V(0, 0, 0));
+      const size = Math.max(box.getSize(new V()).length(), 1);
+      const finiteSpeeds = speeds.filter(Number.isFinite);
+      const maxSpeed = Math.max(...finiteSpeeds, 1e-9);
+      const minSpeed = Math.min(...finiteSpeeds);
+      const maxAccel = Math.max(...accels.filter(Number.isFinite), 1e-9);
+      amostras = { ts, pts, speeds, maxSpeed, minSpeed, maxAccel, size, box };
+
+      // Remove o que havia antes
+      objCurva = Stage.disposeObject(scene, objCurva);
+      objSombra = Stage.disposeObject(scene, objSombra);
+      grid = Stage.disposeObject(scene, grid);
+      if (axes) axes.dispose();
+
+      // Tubo colorido pela rapidez
+      const radius = size * 0.006;
+      const geo = new THREE.TubeGeometry(new CurvaParametrica(modelo.r, t0, t1), SEG, radius, 10, false);
+      const cores = [];
+      const anel = 10 + 1;
+      for (let i = 0; i <= SEG; i++) {
+        // rapidez constante (ex.: hélice) recebe uma cor única intermediária
+        const s = (maxSpeed - minSpeed) < 1e-6 * maxSpeed ? 0.45 : (speeds[i] - minSpeed) / (maxSpeed - minSpeed);
+        const [r, g, b] = Calc.viridis(Number.isFinite(s) ? s : 0);
+        for (let k = 0; k < anel; k++) cores.push(r, g, b);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+      objCurva = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 50 }));
+      scene.add(objCurva);
+
+      // Sombra (projeção no plano xy)
+      const sombraPts = pts.map(p => W([p[0], p[1], 0]));
+      objSombra = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(sombraPts),
+        new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: size * 0.01, gapSize: size * 0.008 })
+      );
+      objSombra.computeLineDistances();
+      objSombra.visible = $('chk-proj').checked;
+      scene.add(objSombra);
+
+      // Grade e eixos proporcionais à curva
+      const ext = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z), 1);
+      const lado = Math.ceil(ext * 1.2) * 2;
+      grid = new THREE.GridHelper(lado, Math.min(lado * 2, 60), 0xcbd5e1, 0xe2e8f0);
+      scene.add(grid);
+      axes = Stage.createAxes(stage, ext * 1.15);
+
+      stage.frame(box);
+      mostrarDerivadas();
+      atualizarInstante();
+    }
+
+    // ---------- Instante t ----------
+    function tAtual() {
+      const u = $('slider-t').value / 1000;
+      return modelo.t0 + u * (modelo.t1 - modelo.t0);
+    }
+
+    // v e a têm unidades diferentes, então cada um recebe sua própria escala de desenho
+    function escalaVetores() {
+      const fator = Math.pow(10, Number($('escala-vetores').value));
+      const kv = (amostras.size * 0.22) / amostras.maxSpeed * fator;
+      const ka = (amostras.size * 0.22) / amostras.maxAccel * fator;
+      $('escala-label').textContent = `v ×${Calc.fmt(kv, 3)} · a ×${Calc.fmt(ka, 3)}`;
+      return { kv, ka };
+    }
+
+    function atualizarInstante() {
+      if (!modelo || !amostras) return;
+      const t = tAtual();
+      $('t-atual').textContent = `t = ${Calc.fmt(t, 3)}`;
+
+      const r = modelo.r(t), v = modelo.v(t), a = modelo.a(t), j = modelo.j(t);
+      const vxa = cross(v, a);
+      const speed = norm(v), nvxa = norm(vxa);
+      const kappa = speed > 1e-12 ? nvxa / speed ** 3 : NaN;
+      const tau = nvxa > 1e-12 ? dot(vxa, j) / nvxa ** 2 : 0;
+      const T = speed > 1e-12 ? scale(v, 1 / speed) : [NaN, NaN, NaN];
+      const B = nvxa > 1e-12 ? scale(vxa, 1 / nvxa) : [NaN, NaN, NaN];
+      const N = cross(B, T);
+      const aT = speed > 1e-12 ? dot(v, a) / speed : NaN;
+      const aN = speed > 1e-12 ? nvxa / speed : NaN;
+
+      // --- Desenho ---
+      objPonto = Stage.disposeObject(scene, objPonto);
+      objVetores = Stage.disposeObject(scene, objVetores);
+      const g = new THREE.Group();
+      const origem = W(r);
+      const { kv, ka } = escalaVetores();
+      const L = amostras.size;
+      const espessura = L * 0.0035;
+
+      objPonto = new THREE.Mesh(new THREE.SphereGeometry(L * 0.014, 24, 16), new THREE.MeshPhongMaterial({ color: 0x1e293b }));
+      objPonto.position.copy(origem);
+      scene.add(objPonto);
+
+      const add3 = (obj) => obj && g.add(obj);
+      if ($('chk-vel').checked) add3(Stage.arrow(origem, W(scale(v, kv)), 0x10b981, { thick: espessura, maxHead: L * 0.04 }));
+      if ($('chk-ace').checked) add3(Stage.arrow(origem, W(scale(a, ka)), 0xef4444, { thick: espessura, maxHead: L * 0.04 }));
+      if ($('chk-tnb').checked) {
+        const u = L * 0.12;
+        if (T.every(Number.isFinite)) add3(Stage.arrow(origem, W(scale(T, u)), 0x2563eb, { thick: espessura * 0.7, maxHead: L * 0.03 }));
+        if (N.every(Number.isFinite)) add3(Stage.arrow(origem, W(scale(N, u)), 0x9333ea, { thick: espessura * 0.7, maxHead: L * 0.03 }));
+        if (B.every(Number.isFinite)) add3(Stage.arrow(origem, W(scale(B, u)), 0x0891b2, { thick: espessura * 0.7, maxHead: L * 0.03 }));
+      }
+      if ($('chk-osc').checked && Number.isFinite(kappa) && kappa > 1e-6 && 1 / kappa < L * 3) {
+        const R = 1 / kappa;
+        const centro = add(r, scale(N, R));
+        const circ = [];
+        for (let i = 0; i <= 128; i++) {
+          const th = (i / 128) * Math.PI * 2;
+          circ.push(W(add(centro, add(scale(T, R * Math.sin(th)), scale(N, -R * Math.cos(th))))));
+        }
+        const anelOsc = new THREE.Line(new THREE.BufferGeometry().setFromPoints(circ), new THREE.LineBasicMaterial({ color: 0xf59e0b }));
+        g.add(anelOsc);
+        const c = new THREE.Mesh(new THREE.SphereGeometry(L * 0.006, 12, 8), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+        c.position.copy(W(centro));
+        g.add(c);
+        const raio = new THREE.Line(new THREE.BufferGeometry().setFromPoints([origem, W(centro)]), new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: L * 0.01, gapSize: L * 0.008 }));
+        raio.computeLineDistances();
+        g.add(raio);
+      }
+      objVetores = g;
+      scene.add(g);
+
+      // --- Painéis ---
+      const s0 = Calc.simpson(tt => norm(modelo.v(tt)), modelo.t0, t, 400);
+      const sTotal = Calc.simpson(tt => norm(modelo.v(tt)), modelo.t0, modelo.t1, 2000);
+      const sw = (c) => `<span class="swatch" style="background:${c}"></span>`;
+      $('dados-cinematica').innerHTML = `
+        <dt>Posição r(t)</dt><dd>${Calc.fmtVec(r)}</dd>
+        <dt>${sw('#10b981')}Velocidade v = r′</dt><dd>${Calc.fmtVec(v)}</dd>
+        <dt>${sw('#ef4444')}Aceleração a = r″</dt><dd>${Calc.fmtVec(a)}</dd>
+        <dt>Rapidez |v|</dt><dd>${Calc.fmt(speed)}</dd>
+        <dt>a tangencial</dt><dd>${Calc.fmt(aT)}</dd>
+        <dt>a normal</dt><dd>${Calc.fmt(aN)}</dd>`;
+      $('dados-geometria').innerHTML = `
+        <dt>${sw('#2563eb')}Tangente T</dt><dd>${Calc.fmtVec(T)}</dd>
+        <dt>${sw('#9333ea')}Normal N</dt><dd>${Calc.fmtVec(N)}</dd>
+        <dt>${sw('#0891b2')}Binormal B</dt><dd>${Calc.fmtVec(B)}</dd>
+        <dt>Curvatura κ</dt><dd>${Calc.fmt(kappa)}</dd>
+        <dt>${sw('#f59e0b')}Raio de curvatura 1/κ</dt><dd>${kappa > 1e-12 ? Calc.fmt(1 / kappa) : '∞ (reta)'}</dd>
+        <dt>Torção τ</dt><dd>${Calc.fmt(tau)}</dd>
+        <dt>Comprimento s(t₀→t)</dt><dd>${Calc.fmt(s0)}</dd>
+        <dt>Comprimento total</dt><dd>${Calc.fmt(sTotal)}</dd>`;
+    }
+
+    function mostrarDerivadas() {
+      const linhas = ['x', 'y', 'z'].map((c, i) =>
+        `<dt>${c}′(t)</dt><dd>${Calc.escapeHtml(modelo.d1[i].text)}</dd>`).join('') +
+        ['x', 'y', 'z'].map((c, i) => `<dt>${c}″(t)</dt><dd>${Calc.escapeHtml(modelo.d2[i].text)}</dd>`).join('');
+      $('dados-derivadas').innerHTML = linhas;
+    }
+
+    // ---------- Animação ----------
+    stage.onFrame.push(() => {
+      if (!tocando || !modelo) return;
+      const s = $('slider-t');
+      s.value = (Number(s.value) + 2) % 1001;
+      atualizarInstante();
+    });
+
+    $('btn-play').onclick = () => {
+      tocando = !tocando;
+      $('btn-play').textContent = tocando ? '❚❚' : '▶';
+    };
+    $('slider-t').addEventListener('input', atualizarInstante);
+    $('escala-vetores').addEventListener('input', atualizarInstante);
+    ['chk-vel', 'chk-ace', 'chk-tnb', 'chk-osc'].forEach(id => $(id).addEventListener('change', atualizarInstante));
+    $('chk-proj').addEventListener('change', () => { if (objSombra) objSombra.visible = $('chk-proj').checked; });
+    $('btn-atualizar').onclick = gerarCurva;
+    document.querySelectorAll('.sidebar input[type=text]').forEach(el =>
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') gerarCurva(); }));
+
+    gerarCurva();
+  });
+  </script>
+</body>
+</html>
