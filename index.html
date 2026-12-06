@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interactive Calculus</title>
+  <meta name="description" content="Ferramentas interativas para estudar Cálculo: séries, funções vetoriais, gradiente e integrais de linha.">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <style>
+    .hero { max-width: 1100px; margin: 0 auto; padding: 3.5rem 1.5rem 1.5rem; text-align: center; }
+    .hero h1 { font-size: clamp(2rem, 4vw, 3rem); margin: 0; letter-spacing: -0.03em; font-weight: 900; }
+    .hero h1 span { background: linear-gradient(90deg, #4f46e5, #0ea5e9, #10b981); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p { color: var(--muted); font-size: 1.05rem; max-width: 720px; margin: 1rem auto 0; }
+    .grid { max-width: 1100px; margin: 0 auto; padding: 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
+    .tool { display: flex; flex-direction: column; text-decoration: none; color: inherit; overflow: hidden; padding: 0; transition: transform 0.15s, box-shadow 0.15s; }
+    .tool:hover { transform: translateY(-3px); box-shadow: 0 18px 40px -18px rgba(15, 23, 42, 0.35); }
+    .tool img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-bottom: 1px solid var(--border); background: #eef2f8; }
+    .tool .body { padding: 1.1rem 1.25rem 1.3rem; }
+    .tool h2 { margin: 0 0 0.35rem; font-size: 1.1rem; }
+    .tool p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    .tags { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.8rem; }
+    .tags span { font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+    .py { max-width: 1100px; margin: 0 auto 2.5rem; padding: 0 1.5rem; }
+    .py .card { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+    .py pre { flex: 1; min-width: 280px; margin: 0; background: #0f172a; color: #e2e8f0; padding: 1rem 1.2rem; border-radius: 12px; overflow-x: auto; font-family: var(--mono); font-size: 0.85rem; }
+    .py .txt { flex: 1; min-width: 260px; }
+    .py h2 { margin: 0 0 0.4rem; font-size: 1.1rem; }
+    .py p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <h1>Interactive <span>Calculus</span></h1>
+    <p>Ferramentas que criei para estudar Cálculo durante a graduação. Digite uma função e veja
+      somas parciais, trajetórias no espaço, vetores gradiente e integrais de linha ganharem forma.</p>
+  </section>
+
+  <section class="grid">
+    <a class="card tool" href="gradient-line-integral/index.html">
+      <img src="docs/images/gradient-line-integral.png" alt="Superfície com vetor gradiente e curva">
+      <div class="body">
+        <h2>∇ Gradiente e Integral de Linha</h2>
+        <p>Superfícies z = f(x, y), campo gradiente, curvas de nível, plano tangente, ∫<sub>C</sub> f ds, ∫<sub>C</sub> ∇f · dr e integral dupla.</p>
+        <div class="tags"><span>Cálculo II</span><span>Cálculo III</span><span>Three.js</span></div>
+      </div>
+    </a>
+    <a class="card tool" href="vector-functions/index.html">
+      <img src="docs/images/vector-functions.png" alt="Curva no espaço com vetores velocidade e aceleração">
+      <div class="body">
+        <h2>➰ Funções Vetoriais</h2>
+        <p>Trajetórias r(t) em 3D com velocidade, aceleração, triedro de Frenet, curvatura, torção e círculo osculador.</p>
+        <div class="tags"><span>Cálculo II</span><span>Cinemática</span><span>Three.js</span></div>
+      </div>
+    </a>
+    <a class="card tool" href="series-calculator/index.html">
+      <img src="docs/images/series-calculator.png" alt="Gráfico de somas parciais de uma série">
+      <div class="body">
+        <h2>∑ Visualizador de Séries</h2>
+        <p>Somas parciais, termo geral e testes de convergência (razão, p-série, Leibniz, Cauchy) para Σ aₙ.</p>
+        <div class="tags"><span>Cálculo II</span><span>Séries</span><span>Chart.js</span></div>
+      </div>
+    </a>
+  </section>
+
+  <section class="py">
+    <div class="card">
+      <div class="txt">
+        <h2>🐍 Versão em Python</h2>
+        <p>O mesmo estudo de gradiente e integral de linha com SymPy (derivadas simbólicas) e Plotly (gráfico 3D interativo).</p>
+      </div>
+<pre>pip install -r python/requirements.txt
+python python/gradient_line_integral.py</pre>
+    </div>
+  </section>
+
+  <footer class="page-footer">Interactive Calculus · material de estudo de Cálculo</footer>
+</body>
+</html>

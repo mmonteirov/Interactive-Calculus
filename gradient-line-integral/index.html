@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gradiente e Integral de Linha · Interactive Calculus</title>
+  <link rel="stylesheet" href="../assets/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/mathjs@11.8.0/lib/browser/math.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="../assets/js/calc-utils.js"></script>
+  <script src="../assets/js/three-helpers.js"></script>
+  <style>
+    .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.25rem 2rem; }
+    .results .placeholder { color: var(--soft); font-style: italic; font-size: 0.85rem; }
+    .check-ok { font-size: 0.8rem; margin-top: 0.5rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .check-bad { font-size: 0.8rem; margin-top: 0.5rem; padding: 0.45rem 0.6rem; border-radius: 8px; background: #fff7ed; color: #b45309; border: 1px solid #fed7aa; }
+    .colorbar { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #440154, #3b528b, #21918c, #5ec962, #bddf26, #fde725); }
+    .colorbar-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.72rem; color: var(--muted); margin-top: 0.2rem; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>∇ Gradiente e Integral de Linha</h1>
+      <p>Superfícies z = f(x, y), campo gradiente, curvas de nível, integrais de linha e integral dupla</p>
+    </div>
+    <nav><a href="../index.html">← Início</a></nav>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="card">
+        <div class="section-title">Superfície z = f(x, y)</div>
+        <div class="field">
+          <label for="input-funcao">f(x, y)</label>
+          <input type="text" id="input-funcao" value="sin(x) * cos(y)" spellcheck="false">
+        </div>
+        <div class="row">
+          <div class="field"><label for="x-min">x mín</label><input type="text" id="x-min" value="-4"></div>
+          <div class="field"><label for="x-max">x máx</label><input type="text" id="x-max" value="4"></div>
+          <div class="field"><label for="y-min">y mín</label><input type="text" id="y-min" value="-4"></div>
+          <div class="field"><label for="y-max">y máx</label><input type="text" id="y-max" value="4"></div>
+        </div>
+        <div class="chips" id="presets-f" style="margin-bottom:.75rem"></div>
+        <div class="field">
+          <label for="escala-z" title="Apenas visual: os cálculos sempre usam a escala real">Exagero vertical (só visual): <span id="escala-z-label">×1</span></label>
+          <input type="range" id="escala-z" min="-1" max="1" step="0.05" value="0">
+        </div>
+        <label class="check"><input type="checkbox" id="chk-campo" checked> Campo gradiente ∇f no plano</label>
+        <label class="check"><input type="checkbox" id="chk-niveis" checked> Mapa de curvas de nível</label>
+        <div class="btn-row" style="margin-top:.75rem">
+          <button id="btn-renderizar" class="btn">Plotar superfície</button>
+          <button id="btn-integral-dupla" class="btn dark">∬ Integral dupla</button>
+        </div>
+        <div id="erro-superficie" class="alert" style="margin-top:.75rem"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">Curva C: r(t) = (x(t), y(t))</div>
+        <div class="row">
+          <div class="field"><label for="input-xt">x(t)</label><input type="text" id="input-xt" value="1 + 2*cos(t)" spellcheck="false"></div>
+          <div class="field"><label for="input-yt">y(t)</label><input type="text" id="input-yt" value="0.5 + 2*sin(t)" spellcheck="false"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="t-ini">t inicial</label><input type="text" id="t-ini" value="0"></div>
+          <div class="field"><label for="t-fim">t final</label><input type="text" id="t-fim" value="2*pi"></div>
+        </div>
+        <div class="chips" id="presets-c" style="margin-bottom:.75rem"></div>
+        <button id="btn-tracar-linha" class="btn amber block">Traçar curva e calcular ∫<sub>C</sub></button>
+        <div id="erro-curva" class="alert" style="margin-top:.75rem"></div>
+      </div>
+    </aside>
+
+    <section class="stage">
+      <div class="viewport" id="visualizador-3d">
+        <div class="tip">Clique na superfície para ver o gradiente no ponto · arraste para girar</div>
+        <div class="overlay">
+          <span class="legend-item"><i style="background:#e11d48"></i>∇f(P) e subida máxima</span>
+          <span class="legend-item"><i style="background:#0ea5e9"></i>vetor normal</span>
+          <span class="legend-item"><i style="background:#f59e0b"></i>curva C sobre a superfície</span>
+          <span class="legend-item"><i style="background:rgba(245,158,11,.35)"></i>"cortina" ∫ f ds</span>
+          <span class="legend-item"><i style="background:#334155"></i>campo ∇f</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="results">
+          <div>
+            <div class="section-title">Gradiente no ponto P</div>
+            <div id="res-gradiente"><p class="placeholder">Clique na superfície para obter o vetor gradiente.</p></div>
+          </div>
+          <div>
+            <div class="section-title">Integrais de linha sobre C</div>
+            <div id="res-linha"><p class="placeholder">Defina uma curva e clique em "Traçar curva".</p></div>
+          </div>
+          <div>
+            <div class="section-title">Integral dupla na região</div>
+            <div id="res-dupla"><p class="placeholder">Clique em "∬ Integral dupla".</p></div>
+            <div style="margin-top:1rem">
+              <div class="section-title">Escala de cores de f</div>
+              <div class="colorbar"></div>
+              <div class="colorbar-labels"><span id="cb-min">—</span><span id="cb-max">—</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="page-footer">Interactive Calculus · material de estudo de Cálculo</footer>
+
+  <script>
+  window.addEventListener('load', function () {
+    'use strict';
+    const V = THREE.Vector3;
+    const $ = (id) => document.getElementById(id);
+    const { fmt, fmtVec } = Calc;
+
+    const PRESETS_F = [
+      ['sin(x) * cos(y)', [-4, 4, -4, 4]],
+      ['x^2 - y^2', [-2, 2, -2, 2]],
+      ['4*exp(-(x^2 + y^2)/3)', [-4, 4, -4, 4]],
+      ['x^2 + y^2', [-2, 2, -2, 2]],
+      ['sin(sqrt(x^2 + y^2))', [-8, 8, -8, 8]],
+      ['x*y*exp(-(x^2+y^2)/2)', [-3, 3, -3, 3]],
+      ['ln(1 + x^2 + y^2)', [-3, 3, -3, 3]]
+    ];
+    const PRESETS_C = [
+      ['Círculo', '1 + 2*cos(t)', '0.5 + 2*sin(t)', '0', '2*pi'],
+      ['Segmento', 't', 't/2', '-2', '2'],
+      ['Elipse', '3*cos(t)', '1.5*sin(t)', '0', '2*pi'],
+      ['Espiral', 't*cos(t)/2', 't*sin(t)/2', '0', '4*pi'],
+      ['Parábola', 't', 't^2 - 2', '-2', '2']
+    ];
+
+    // ---------- Cena ----------
+    const stage = Stage.createStage($('visualizador-3d'), { zoom: 1.3 });
+    const { scene, camera, renderer } = stage;
+
+    let sup = null;            // { f, fx, fy, xmin, xmax, ymin, ymax, zmin, zmax, zs, floorY, ... }
+    let meshSup = null, piso = null, campo = null, axes = null;
+    let objPonto = null, objCurva = null;
+    let ultimoPonto = null;    // [x, y] para redesenhar após mudar a escala
+
+    // Mapeamento matemático -> mundo, com exagero vertical zs
+    const W = (x, y, z) => Stage.toWorld(x, y, z * sup.zs);
+
+    // ---------- Presets ----------
+    PRESETS_F.forEach(([expr, d]) => {
+      const b = document.createElement('button');
+      b.className = 'chip'; b.textContent = expr;
+      b.onclick = () => {
+        $('input-funcao').value = expr;
+        ['x-min', 'x-max', 'y-min', 'y-max'].forEach((id, i) => { $(id).value = d[i]; });
+        $('escala-z').value = 0;
+        desenharSuperficie(true);
+      };
+      $('presets-f').appendChild(b);
+    });
+    PRESETS_C.forEach(([nome, x, y, a, b2]) => {
+      const b = document.createElement('button');
+      b.className = 'chip'; b.textContent = nome;
+      b.onclick = () => {
+        $('input-xt').value = x; $('input-yt').value = y; $('t-ini').value = a; $('t-fim').value = b2;
+        tracarCurva();
+      };
+      $('presets-c').appendChild(b);
+    });
+
+    // ---------- Superfície ----------
+    function construirSuperficie() {
+      const comp = Calc.compile($('input-funcao').value, ['x', 'y']);
+      const dfx = Calc.derivative(comp, 'x');
+      const dfy = Calc.derivative(comp, 'y');
+      const xmin = Calc.evalNumber($('x-min').value, 'x mín');
+      const xmax = Calc.evalNumber($('x-max').value, 'x máx');
+      const ymin = Calc.evalNumber($('y-min').value, 'y mín');
+      const ymax = Calc.evalNumber($('y-max').value, 'y máx');
+      if (!(xmax > xmin) || !(ymax > ymin)) throw new Error('O domínio precisa ter mín < máx em x e em y.');
+      const f = (x, y) => comp.fn({ x, y });
+      const fx = (x, y) => dfx.fn({ x, y });
+      const fy = (x, y) => dfy.fn({ x, y });
+
+      // Amostragem para descobrir a faixa de valores (robusta a singularidades)
+      const vals = [];
+      const n = 60;
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+        const v = f(xmin + (i / n) * (xmax - xmin), ymin + (j / n) * (ymax - ymin));
+        if (Number.isFinite(v)) vals.push(v);
+      }
+      if (vals.length < 10) throw new Error('f(x, y) não está definida na maior parte do domínio escolhido.');
+      vals.sort((a, b) => a - b);
+      let zmin = vals[Math.floor(vals.length * 0.005)], zmax = vals[Math.ceil(vals.length * 0.995) - 1];
+      if (zmax - zmin < 1e-9) { zmin -= 1; zmax += 1; }
+      const D = Math.max(xmax - xmin, ymax - ymin);
+      const zsAuto = Math.min(Math.max((0.32 * D) / (zmax - zmin), 0.05), 50);
+      return { comp, dfx, dfy, f, fx, fy, xmin, xmax, ymin, ymax, zmin, zmax, D, zsAuto };
+    }
+
+    function desenharSuperficie(reenquadrar) {
+      Calc.clearError($('erro-superficie'));
+      let s;
+      try { s = construirSuperficie(); } catch (e) { Calc.showError($('erro-superficie'), e.message); return; }
+      const fator = Math.pow(10, Number($('escala-z').value));
+      s.zs = s.zsAuto * fator;
+      $('escala-z-label').textContent = `z ×${fmt(s.zs, 3)}`;
+      s.floorY = s.zmin * s.zs - 0.12 * s.D;
+      const mudouDominio = !sup || ['xmin', 'xmax', 'ymin', 'ymax'].some(k => sup[k] !== s[k]);
+      sup = s;
+
+      meshSup = Stage.disposeObject(scene, meshSup);
+      piso = Stage.disposeObject(scene, piso);
+      campo = Stage.disposeObject(scene, campo);
+      if (axes) { axes.dispose(); axes = null; }
+
+      // --- Malha da superfície com cores pela altura ---
+      const N = 140;
+      const pos = [], cores = [], idx = [];
+      const clampZ = (z) => Math.min(Math.max(z, s.zmin - 0.05 * (s.zmax - s.zmin)), s.zmax + 0.05 * (s.zmax - s.zmin));
+      for (let j = 0; j <= N; j++) {
+        for (let i = 0; i <= N; i++) {
+          const x = s.xmin + (i / N) * (s.xmax - s.xmin);
+          const y = s.ymin + (j / N) * (s.ymax - s.ymin);
+          let z = s.f(x, y);
+          if (!Number.isFinite(z)) z = NaN;
+          const zc = Number.isNaN(z) ? s.zmin : clampZ(z);
+          const p = W(x, y, zc);
+          pos.push(p.x, p.y, p.z);
+          const [r, g, b] = Calc.viridis((zc - s.zmin) / (s.zmax - s.zmin));
+          cores.push(r, g, b);
+        }
+      }
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        const a = j * (N + 1) + i, b = a + 1, c = a + N + 1, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      meshSup = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({
+        vertexColors: true, side: THREE.DoubleSide, shininess: 35, transparent: true, opacity: 0.84
+      }));
+      // Linhas da malha (sutil) para dar noção de forma
+      const wire = new THREE.LineSegments(
+        new THREE.WireframeGeometry(geo),
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.06 })
+      );
+      meshSup.add(wire);
+      scene.add(meshSup);
+
+      // --- Piso: mapa de calor + curvas de nível ---
+      piso = criarPiso(s);
+      piso.visible = $('chk-niveis').checked;
+      scene.add(piso);
+
+      // --- Campo gradiente no piso ---
+      campo = criarCampo(s);
+      campo.visible = $('chk-campo').checked;
+      scene.add(campo);
+
+      // --- Eixos ---
+      const origemEixos = new V(Math.min(Math.max(0, s.xmin), s.xmax), s.floorY, -Math.min(Math.max(0, s.ymin), s.ymax));
+      axes = Stage.createAxes(stage, s.D * 0.55, origemEixos);
+
+      $('cb-min').textContent = fmt(s.zmin, 3);
+      $('cb-max').textContent = fmt(s.zmax, 3);
+
+      if (reenquadrar || mudouDominio) {
+        const box = new THREE.Box3().setFromObject(meshSup);
+        box.expandByPoint(new V(s.xmin, s.floorY, -s.ymin));
+        box.expandByPoint(new V(s.xmax, s.floorY, -s.ymax));
+        stage.frame(box, new V(1.15, 0.95, -1.0));
+      }
+
+      if (ultimoPonto) selecionarPonto(ultimoPonto[0], ultimoPonto[1]);
+      tracarCurva(false);
+      $('res-dupla').innerHTML = '<p class="placeholder">Clique em "∬ Integral dupla".</p>';
+    }
+
+    function criarPiso(s) {
+      const R = 480;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = R;
+      const ctx = canvas.getContext('2d');
+      const img = ctx.createImageData(R, R);
+      const val = new Float64Array(R * R);
+      for (let j = 0; j < R; j++) {
+        const y = s.ymax - (j / (R - 1)) * (s.ymax - s.ymin);   // linha 0 do canvas = y máx
+        for (let i = 0; i < R; i++) {
+          const x = s.xmin + (i / (R - 1)) * (s.xmax - s.xmin);
+          val[j * R + i] = s.f(x, y);
+        }
+      }
+      const niveis = 14;
+      const passo = (s.zmax - s.zmin) / niveis;
+      const nivel = (v) => Math.floor((v - s.zmin) / passo);
+      for (let j = 0; j < R; j++) {
+        for (let i = 0; i < R; i++) {
+          const k = j * R + i, v = val[k];
+          let [r, g, b] = Number.isFinite(v) ? Calc.viridis((v - s.zmin) / (s.zmax - s.zmin)) : [1, 1, 1];
+          // clareia o mapa para destacar as setas
+          r = 0.55 * r + 0.45; g = 0.55 * g + 0.45; b = 0.55 * b + 0.45;
+          const borda = (i + 1 < R && nivel(val[k + 1]) !== nivel(v)) || (j + 1 < R && nivel(val[k + R]) !== nivel(v));
+          if (borda && Number.isFinite(v)) { r *= 0.45; g *= 0.45; b *= 0.5; }
+          img.data[4 * k] = r * 255; img.data[4 * k + 1] = g * 255; img.data[4 * k + 2] = b * 255; img.data[4 * k + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      const w = s.xmax - s.xmin, h = s.ymax - s.ymin;
+      const geo = new THREE.PlaneGeometry(w, h);
+      geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+      m.position.set((s.xmin + s.xmax) / 2, s.floorY, -(s.ymin + s.ymax) / 2);
+      return m;
+    }
+
+    function criarCampo(s) {
+      const g = new THREE.Group();
+      const n = 13;
+      const dx = (s.xmax - s.xmin) / n, dy = (s.ymax - s.ymin) / n;
+      const amostras = [];
+      let maxG = 0;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const x = s.xmin + (i + 0.5) * dx, y = s.ymin + (j + 0.5) * dy;
+        const gx = s.fx(x, y), gy = s.fy(x, y);
+        if (!Number.isFinite(gx) || !Number.isFinite(gy)) continue;
+        const m = Math.hypot(gx, gy);
+        amostras.push([x, y, gx, gy, m]);
+        if (m > maxG) maxG = m;
+      }
+      const L = Math.min(dx, dy) * 1.05;
+      for (const [x, y, gx, gy, m] of amostras) {
+        if (m < 1e-9 || maxG < 1e-12) continue;
+        // comprimento proporcional a |∇f| (com raiz para que setas pequenas continuem visíveis)
+        const len = L * Math.sqrt(m / maxG);
+        const dir = new V(gx, 0, -gy).normalize();
+        const origem = new V(x, s.floorY + 0.002 * s.D, -y).addScaledVector(dir, -len / 2);
+        const a = new THREE.ArrowHelper(dir, origem, len, 0x334155, Math.min(len * 0.35, L * 0.3), Math.min(len * 0.25, L * 0.18));
+        g.add(a);
+      }
+      return g;
+    }
+
+    // ---------- Gradiente em um ponto ----------
+    function selecionarPonto(x, y) {
+      if (!sup) return;
+      objPonto = Stage.disposeObject(scene, objPonto);
+      const z = sup.f(x, y), gx = sup.fx(x, y), gy = sup.fy(x, y);
+      if (![z, gx, gy].every(Number.isFinite)) {
+        $('res-gradiente').innerHTML = `<p class="placeholder">f ou ∇f não está definido em (${fmt(x)}, ${fmt(y)}).</p>`;
+        return;
+      }
+      ultimoPonto = [x, y];
+      const g = new THREE.Group();
+      const D = sup.D;
+      const P = W(x, y, z);
+      const mag = Math.hypot(gx, gy);
+
+      const esfera = new THREE.Mesh(new THREE.SphereGeometry(D * 0.012, 24, 16), new THREE.MeshPhongMaterial({ color: 0x0f172a }));
+      esfera.position.copy(P);
+      g.add(esfera);
+
+      // Linha vertical até o piso e ponto projetado
+      const base = new V(P.x, sup.floorY, P.z);
+      const vert = new THREE.Line(new THREE.BufferGeometry().setFromPoints([P, base]),
+        new THREE.LineDashedMaterial({ color: 0x475569, dashSize: D * 0.012, gapSize: D * 0.008 }));
+      vert.computeLineDistances();
+      g.add(vert);
+      const esfBase = esfera.clone(); esfBase.scale.setScalar(0.7); esfBase.position.copy(base);
+      g.add(esfBase);
+
+      // Plano tangente: z = f(P) + fx (x - x0) + fy (y - y0)
+      const h = D * 0.1;
+      const cantos = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) =>
+        W(x + a * h, y + b * h, z + gx * a * h + gy * b * h));
+      const geoPlano = new THREE.BufferGeometry().setFromPoints([cantos[0], cantos[1], cantos[2], cantos[0], cantos[2], cantos[3]]);
+      geoPlano.computeVertexNormals();
+      g.add(new THREE.Mesh(geoPlano, new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })));
+      g.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(cantos), new THREE.LineBasicMaterial({ color: 0x0284c7 })));
+
+      // ∇f vive no plano xy: desenhamos (1) o próprio ∇f no piso, sob P, e
+      // (2) sobre a superfície, a direção de subida máxima (gx, gy, |∇f|²),
+      // cuja projeção no plano xy é exatamente ∇f.
+      const espessura = D * 0.004;
+      if (mag > 1e-9) {
+        const lenG = D * 0.2;
+        const dirG = new V(gx, 0, -gy).normalize();
+        const setaGBase = Stage.arrow(base, dirG.clone().multiplyScalar(lenG), 0xe11d48, { thick: espessura, maxHead: D * 0.035 });
+        if (setaGBase) g.add(setaGBase);
+        const subida = new V(gx, mag * mag * sup.zs, -gy).normalize();
+        const setaG = Stage.arrow(P, subida.multiplyScalar(lenG), 0xe11d48, { thick: espessura, maxHead: D * 0.035 });
+        if (setaG) g.add(setaG);
+      }
+      // Vetor normal à superfície (-fx, -fy, 1), considerando o exagero vertical
+      const normal = new V(-gx * sup.zs, 1, gy * sup.zs).normalize();
+      const setaN = Stage.arrow(P, normal.multiplyScalar(D * 0.16), 0x0ea5e9, { thick: espessura * 0.8, maxHead: D * 0.03 });
+      if (setaN) g.add(setaN);
+
+      objPonto = g;
+      scene.add(g);
+
+      const angulo = Math.atan2(gy, gx) * 180 / Math.PI;
+      const sinal = (v) => (v < 0 ? '−' : '+');
+      const nrm = Math.hypot(gx, gy, 1);
+      $('res-gradiente').innerHTML = `
+        <dl class="kv">
+          <dt>Ponto P = (x, y)</dt><dd>${fmtVec([x, y])}</dd>
+          <dt>f(P)</dt><dd>${fmt(z)}</dd>
+          <dt><span class="swatch" style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#e11d48"></span> ∇f(P) = (f<sub>x</sub>, f<sub>y</sub>)</dt><dd>${fmtVec([gx, gy])}</dd>
+          <dt>|∇f(P)| = taxa máx. de subida</dt><dd>${fmt(mag)}</dd>
+          <dt>Direção de maior subida</dt><dd>${mag > 1e-9 ? fmt(angulo, 3) + '°' : '— (ponto crítico)'}</dd>
+          <dt><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#0ea5e9"></span> Normal unitária n</dt><dd>${fmtVec([-gx / nrm, -gy / nrm, 1 / nrm])}</dd>
+          <dt>Plano tangente</dt><dd>z = ${fmt(z)} ${sinal(gx)} ${fmt(Math.abs(gx))}(x ${sinal(-x)} ${fmt(Math.abs(x))}) ${sinal(gy)} ${fmt(Math.abs(gy))}(y ${sinal(-y)} ${fmt(Math.abs(y))})</dd>
+        </dl>
+        ${mag < 1e-6 ? '<div class="check-bad">∇f ≈ 0: ponto crítico (máximo, mínimo ou sela).</div>' :
+          '<div class="check-ok">∇f é perpendicular à curva de nível que passa por P (veja o mapa no piso).</div>'}`;
+    }
+
+    // Clique (sem arrastar) na superfície
+    let down = null;
+    renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (!down || !meshSup) return;
+      const moveu = Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5;
+      down = null;
+      if (moveu) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const mouse = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(mouse, camera);
+      const hit = ray.intersectObject(meshSup, false)[0];
+      if (hit) selecionarPonto(hit.point.x, -hit.point.z);
+    });
+
+    // ---------- Integral de linha ----------
+    function tracarCurva(silencioso) {
+      Calc.clearError($('erro-curva'));
+      if (!sup) return;
+      let cx, cy, dx, dy, a, b;
+      try {
+        cx = Calc.compile($('input-xt').value, ['t']);
+        cy = Calc.compile($('input-yt').value, ['t']);
+        dx = Calc.derivative(cx, 't');
+        dy = Calc.derivative(cy, 't');
+        a = Calc.evalNumber($('t-ini').value, 't inicial');
+        b = Calc.evalNumber($('t-fim').value, 't final');
+        if (!(b > a)) throw new Error('O t final precisa ser maior que o t inicial.');
+      } catch (e) {
+        if (!silencioso) Calc.showError($('erro-curva'), e.message);
+        limparCurva();
+        return;
+      }
+      const r = (t) => [cx.fn({ t }), cy.fn({ t })];
+      const rp = (t) => [dx.fn({ t }), dy.fn({ t })];
+
+      // --- Integrais numéricas (Simpson) ---
+      const n = 4000;
+      const comprimento = Calc.simpson(t => Math.hypot(...rp(t)), a, b, n);
+      const escalar = Calc.simpson(t => { const [x, y] = r(t); return sup.f(x, y) * Math.hypot(...rp(t)); }, a, b, n);
+      const trabalho = Calc.simpson(t => { const [x, y] = r(t); const [u, v] = rp(t); return sup.fx(x, y) * u + sup.fy(x, y) * v; }, a, b, n);
+      const A = r(a), B = r(b);
+      const diferenca = sup.f(B[0], B[1]) - sup.f(A[0], A[1]);
+      if (![comprimento, escalar, trabalho].every(Number.isFinite)) {
+        Calc.showError($('erro-curva'), 'A integral não converge numericamente: f ou r(t) não está definida em algum ponto da curva.');
+        limparCurva();
+        return;
+      }
+
+      // --- Desenho ---
+      objCurva = Stage.disposeObject(scene, objCurva);
+      const g = new THREE.Group();
+      const M = 400;
+      const naSup = [], noPiso = [], cortinaPos = [], cortinaCor = [];
+      const fora = [];
+      for (let i = 0; i <= M; i++) {
+        const t = a + (i / M) * (b - a);
+        const [x, y] = r(t);
+        const z = sup.f(x, y);
+        const dentro = x >= sup.xmin && x <= sup.xmax && y >= sup.ymin && y <= sup.ymax;
+        if (!dentro) fora.push(t);
+        const top = W(x, y, z).add(new V(0, 0.004 * sup.D, 0));
+        naSup.push(top);
+        noPiso.push(new V(x, sup.floorY + 0.004 * sup.D, -y));
+        const zero = W(x, y, 0);
+        cortinaPos.push(zero.x, zero.y, zero.z, top.x, top.y, top.z);
+        const c = z >= 0 ? [0.96, 0.62, 0.04] : [0.23, 0.51, 0.96];
+        cortinaCor.push(...c, ...c);
+      }
+      const raio = sup.D * 0.006;
+      const tuboSup = Stage.tube(naSup, raio, 0xf59e0b);
+      const tuboPiso = Stage.tube(noPiso, raio * 0.7, 0xb45309);
+      tuboSup && g.add(tuboSup);
+      tuboPiso && g.add(tuboPiso);
+
+      // "Cortina": área entre a curva no plano z = 0 e a superfície (interpretação de ∫ f ds)
+      const idx = [];
+      for (let i = 0; i < M; i++) { const k = 2 * i; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+      const geoC = new THREE.BufferGeometry();
+      geoC.setAttribute('position', new THREE.Float32BufferAttribute(cortinaPos, 3));
+      geoC.setAttribute('color', new THREE.Float32BufferAttribute(cortinaCor, 3));
+      geoC.setIndex(idx);
+      g.add(new THREE.Mesh(geoC, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })));
+
+      // Início (verde) e fim (vermelho) da curva
+      [[naSup[0], 0x16a34a], [naSup[M], 0xdc2626]].forEach(([p, cor]) => {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(sup.D * 0.011, 20, 14), new THREE.MeshPhongMaterial({ color: cor }));
+        s.position.copy(p); g.add(s);
+      });
+      // Seta de orientação no meio da curva
+      const tm = (a + b) / 2, [mx, my] = r(tm), [ux, uy] = rp(tm);
+      const dirM = new V(ux, (sup.fx(mx, my) * ux + sup.fy(mx, my) * uy) * sup.zs, -uy);
+      const setaM = Stage.arrow(naSup[M / 2], dirM.normalize().multiplyScalar(sup.D * 0.07), 0xb45309, { thick: raio * 0.8, head: sup.D * 0.03 });
+      setaM && g.add(setaM);
+
+      objCurva = g;
+      scene.add(g);
+
+      const fechada = Math.hypot(A[0] - B[0], A[1] - B[1]) < 1e-6;
+      const erro = Math.abs(trabalho - diferenca);
+      $('res-linha').innerHTML = `
+        <dl class="kv">
+          <dt>Comprimento de C</dt><dd>${fmt(comprimento)}</dd>
+          <dt>∫<sub>C</sub> f ds (escalar)</dt><dd>${fmt(escalar)}</dd>
+          <dt>∫<sub>C</sub> ∇f · dr (trabalho)</dt><dd>${fmt(trabalho)}</dd>
+          <dt>f(r(b)) − f(r(a))</dt><dd>${fmt(diferenca)}</dd>
+          <dt>Valor médio de f em C</dt><dd>${fmt(escalar / comprimento)}</dd>
+        </dl>
+        <div class="${erro < 1e-4 * Math.max(1, Math.abs(diferenca)) ? 'check-ok' : 'check-bad'}">
+          Teorema Fundamental das Integrais de Linha: ∫<sub>C</sub> ∇f · dr = f(B) − f(A)
+          ${fechada ? ' = 0, pois a curva é fechada (∇f é conservativo).' : ''}
+          Diferença numérica: ${fmt(erro, 2)}.
+        </div>
+        ${fora.length ? `<div class="check-bad">Parte da curva sai do domínio desenhado; as integrais continuam usando f fora dele.</div>` : ''}`;
+    }
+
+    function limparCurva() {
+      objCurva = Stage.disposeObject(scene, objCurva);
+      $('res-linha').innerHTML = '<p class="placeholder">Defina uma curva e clique em "Traçar curva".</p>';
+    }
+
+    // ---------- Integral dupla ----------
+    function integralDupla() {
+      if (!sup) return;
+      const { f, xmin, xmax, ymin, ymax } = sup;
+      const I = Calc.simpson2D(f, xmin, xmax, ymin, ymax, 160);
+      const Iabs = Calc.simpson2D((x, y) => Math.abs(f(x, y)), xmin, xmax, ymin, ymax, 160);
+      const area = (xmax - xmin) * (ymax - ymin);
+      $('res-dupla').innerHTML = `
+        <dl class="kv">
+          <dt>Região R</dt><dd>[${fmt(xmin)}, ${fmt(xmax)}] × [${fmt(ymin)}, ${fmt(ymax)}]</dd>
+          <dt>∬<sub>R</sub> f dA (volume com sinal)</dt><dd>${fmt(I, 6)}</dd>
+          <dt>∬<sub>R</sub> |f| dA (volume total)</dt><dd>${fmt(Iabs, 6)}</dd>
+          <dt>Valor médio de f em R</dt><dd>${fmt(I / area, 6)}</dd>
+        </dl>
+        <p class="hint">Regra de Simpson 2D com 161 × 161 pontos. Volume acima de z = 0 conta positivo e abaixo, negativo.</p>`;
+    }
+
+    // ---------- Eventos ----------
+    $('btn-renderizar').onclick = () => desenharSuperficie(false);
+    $('btn-integral-dupla').onclick = integralDupla;
+    $('btn-tracar-linha').onclick = () => tracarCurva(false);
+    $('escala-z').addEventListener('change', () => desenharSuperficie(false));
+    $('chk-campo').addEventListener('change', () => { if (campo) campo.visible = $('chk-campo').checked; });
+    $('chk-niveis').addEventListener('change', () => { if (piso) piso.visible = $('chk-niveis').checked; });
+    ['input-funcao', 'x-min', 'x-max', 'y-min', 'y-max'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') desenharSuperficie(false); }));
+    ['input-xt', 'input-yt', 't-ini', 't-fim'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') tracarCurva(false); }));
+
+    // Estado inicial: superfície, curva e gradiente no ponto (1, 2)
+    desenharSuperficie(true);   // também traça a curva
+    selecionarPonto(1, 2);
+    integralDupla();
+  });
+  </script>
+</body>
+</html>
